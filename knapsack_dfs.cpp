@@ -26,13 +26,13 @@ void dfsRec(int i, int p, int v) {
     dfsRec(i + 1, p, v);                                                // 2) ne pas le prendre
 }
 
-// DFS ITERATIF : une pile de noeuds remplace la recursion
+// DFS ITERATIF : une pile de noeuds remplace la recursion (Noeud = un etat de l'arbre) 
 struct Noeud { int i, p, v; vector<int> obj; };
 void dfsIte() {
-    vector<Noeud> pile = {{0, 0, 0, {}}};
+    vector<Noeud> pile = {{0, 0, 0, {}}};// on commence par la racine
     while (!pile.empty() && !stopFlag) {
         temps();
-        Noeud x = pile.back(); pile.pop_back();
+        Noeud x = pile.back(); pile.pop_back();// on depile le dernier noeud ajoute
         if (x.i == n) { if (x.v > best) { best = x.v; bestObj = x.obj; } continue; }
         pile.push_back({x.i + 1, x.p, x.v, x.obj});                     // ne pas prendre (traite en 2e)
         if (x.p + poids[x.i] <= W) {                                    // prendre (traite en 1er)
