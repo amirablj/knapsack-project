@@ -1,113 +1,87 @@
-// =====================================================================
-//  PROJET KNAPSACK - PROGRAMME PRINCIPAL
-//  Compiler : g++ -O2 -std=c++17 -o knapsack knapsack.cpp
-//  Lancer   : ./knapsack dossier_du_dataset
-//             (le dossier peut contenir les fichiers instances_nXXXX.csv et
-//              items_nXXXX.csv directement ou dans des sous-dossiers)
-//
-//  Les algorithmes des 4 membres sont recopies tels quels dans leur
-//  "namespace" (dfs, bfs, dp, glouton). Les ajouts faits pour les brancher
-//  ici sont marques par le mot AJOUT dans les commentaires.
-// =====================================================================
+
 #include <bits/stdc++.h>
 #include <filesystem>
 using namespace std;
 namespace fs = std::filesystem;
 using Clock = chrono::steady_clock;
 
-// ---------------------------------------------------------------------
-//  Une instance du dataset (indices 0..n-1 ; les numeros affiches = indice+1)
-// ---------------------------------------------------------------------
+
 struct Instance { string id, fam; int n, cap; vector<int> w, p; };
 
-// =====================================================================
-//  MEMBRE 1 : DFS (recursif et iteratif)  -- code du membre 1
-// =====================================================================
 namespace dfs {
-int n, W, best;                       // n objets, capacite W, meilleure valeur
+int n, W, best;                     
 vector<int> poids, profit, bestObj, cur;
 Clock::time_point limite;
-bool stopFlag;                        // vrai si le temps est depasse
+bool stopFlag;                     
 long long cpt;
-size_t picPile;                       // AJOUT : taille max de la pile (pour la memoire)
+size_t picPile;                     
 
 void temps() { if (++cpt % 100000 == 0 && Clock::now() > limite) stopFlag = true; }
-
-// DFS RECURSIF : i = objet a decider, p = poids pris, v = valeur prise, cur = objets pris
 void dfsRec(int i, int p, int v) {
     temps(); if (stopFlag) return;
-    if (i == n) { if (v > best) { best = v; bestObj = cur; } return; }   // solution complete
-    if (p + poids[i] <= W) {                                            // 1) prendre l'objet i
+    if (i == n) { if (v > best) { best = v; bestObj = cur; } return; }   
+    if (p + poids[i] <= W) {                                            
         cur.push_back(i + 1);
         dfsRec(i + 1, p + poids[i], v + profit[i]);
-        cur.pop_back();                                                 //    backtracking
+        cur.pop_back();                                                
     }
-    dfsRec(i + 1, p, v);                                                // 2) ne pas le prendre
+    dfsRec(i + 1, p, v);                                                
 }
-
-// DFS ITERATIF : une pile de noeuds remplace la recursion (Noeud = un etat de l'arbre)
 struct Noeud { int i, p, v; vector<int> obj; };
 void dfsIte() {
-    vector<Noeud> pile = {{0, 0, 0, {}}};// on commence par la racine
+    vector<Noeud> pile = {{0, 0, 0, {}}};
     while (!pile.empty() && !stopFlag) {
         temps();
-        Noeud x = pile.back(); pile.pop_back();// on depile le dernier noeud ajoute
+        Noeud x = pile.back(); pile.pop_back();
         if (x.i == n) { if (x.v > best) { best = x.v; bestObj = x.obj; } continue; }
-        pile.push_back({x.i + 1, x.p, x.v, x.obj});                     // ne pas prendre (traite en 2e)
-        if (x.p + poids[x.i] <= W) {                                    // prendre (traite en 1er)
+        pile.push_back({x.i + 1, x.p, x.v, x.obj});                     
+        if (x.p + poids[x.i] <= W) {                                    
             vector<int> o = x.obj; o.push_back(x.i + 1);
             pile.push_back({x.i + 1, x.p + poids[x.i], x.v + profit[x.i], o});
         }
-        picPile = max(picPile, pile.size());                            // AJOUT
+        picPile = max(picPile, pile.size());                            
     }
 }
-
-// AJOUT : prepare une execution sur l'instance I
 void preparer(const Instance& I) {
     n = I.n; W = I.cap; poids = I.w; profit = I.p;
     best = 0; bestObj.clear(); cur.clear(); stopFlag = false; cpt = 0; picPile = 0;
 }
 }
 
-// =====================================================================
-//  MEMBRE 4 : BFS  -- code du membre 4
-// =====================================================================
 namespace bfs {
-int n, W, best;                       // n objets, capacite W, meilleure valeur
+int n, W, best;                       
 vector<int> poids, profit, bestObj;
 Clock::time_point limite;
-bool stopFlag;                        // vrai si le temps est depasse
-bool memFlag;                         // vrai si la limite memoire est depassee
+bool stopFlag;                        
+bool memFlag;                         
 long long cpt;
-size_t maxEtats = 40000000;           // limite memoire (nombre d'etats en file)
-size_t pic;                           // nombre max d'etats stockes en meme temps
+size_t maxEtats = 40000000;           
+size_t pic;          
 
 void temps() { if (++cpt % 100000 == 0 && Clock::now() > limite) stopFlag = true; }
 
-// Un etat de l'arbre de decision : poids pris, valeur prise, objets pris (bit i = objet i+1)
+
 struct Etat { int p, v; uint64_t masque; };
 
-// BFS : le niveau i = decisions deja prises pour les objets 0..i-1.
-// Pour chaque etat du niveau, on genere 2 fils : ne pas prendre / prendre l'objet i.
 void bfs() {
-    if (n > 64) { memFlag = true; return; }          // le masque tient sur 64 bits
+    if (n > 64) { memFlag = true; return; }          
     queue<Etat> file;
-    file.push({0, 0, 0});                            // niveau 0 : sac vide
+    file.push({0, 0, 0});                            
     pic = 1;
 
-    for (int i = 0; i < n; i++) {                    // une iteration = un niveau
+    for (int i = 0; i < n; i++) {                    
         size_t tailleNiveau = file.size();
         for (size_t k = 0; k < tailleNiveau; k++) {
             temps(); if (stopFlag) return;
             Etat x = file.front(); file.pop();
-            file.push(x);                                            // ne pas prendre l'objet i
-            if (x.p + poids[i] <= W)                                 // prendre l'objet i
+            file.push(x);                                            
+            if (x.p + poids[i] <= W)                                 
                 file.push({x.p + poids[i], x.v + profit[i], x.masque | (1ULL << i)});
             pic = max(pic, file.size());
             if (file.size() > maxEtats) { memFlag = true; return; }
         }
     }
-    // la file contient toutes les solutions completes realisables : on garde la meilleure
+
     uint64_t meilleur = 0;
     while (!file.empty()) {
         Etat x = file.front(); file.pop();
@@ -116,39 +90,35 @@ void bfs() {
     for (int i = 0; i < n; i++) if (meilleur >> i & 1) bestObj.push_back(i + 1);
 }
 
-// AJOUT : prepare une execution sur l'instance I
 void preparer(const Instance& I) {
     n = I.n; W = I.cap; poids = I.w; profit = I.p;
     best = 0; bestObj.clear(); stopFlag = false; memFlag = false; cpt = 0; pic = 0;
 }
 }
 
-// =====================================================================
-//  MEMBRE 2 : PROGRAMMATION DYNAMIQUE  -- code du membre 2
-// =====================================================================
 namespace dp {
 struct Item { int index; int weight; int profit; };
 struct Result { long long value; vector<int> selected; long long states; };
 
-Clock::time_point limite;   // AJOUT : temps maximal
-bool stop;                  // AJOUT : vrai si le temps est depasse
+Clock::time_point limite;   
+bool stop;                  
 
-// 1. TOP-DOWN - MEMOIZATION
+
 Result knapsackTopDown(const vector<Item>& items, int capacity) {
     int n = items.size();
     vector<vector<long long>> memo(n + 1, vector<long long>(capacity + 1, -1));
     long long states = 0;
 
     function<long long(int, int)> solve = [&](int i, int remaining) -> long long {
-        if (stop) return 0;                                   // AJOUT
+        if (stop) return 0;                                   
         if (i == n) return 0;
         if (memo[i][remaining] != -1) return memo[i][remaining];
         states++;
-        if (states % 100000 == 0 && Clock::now() > limite) { stop = true; return 0; }  // AJOUT
+        if (states % 100000 == 0 && Clock::now() > limite) { stop = true; return 0; }  
 
-        long long without = solve(i + 1, remaining);          // Option 1 : ne pas prendre
+        long long without = solve(i + 1, remaining);          
         long long with = 0;
-        if (items[i].weight <= remaining)                     // Option 2 : prendre
+        if (items[i].weight <= remaining)                     
             with = items[i].profit + solve(i + 1, remaining - items[i].weight);
 
         memo[i][remaining] = max(without, with);
@@ -156,9 +126,8 @@ Result knapsackTopDown(const vector<Item>& items, int capacity) {
     };
 
     long long maximumValue = solve(0, capacity);
-    if (stop) return {0, {}, states};                         // AJOUT
+    if (stop) return {0, {}, states};                         
 
-    // Reconstruction des objets choisis
     vector<int> selected;
     int remaining = capacity;
     for (int i = 0; i < n; i++) {
@@ -170,17 +139,16 @@ Result knapsackTopDown(const vector<Item>& items, int capacity) {
     return {maximumValue, selected, states};
 }
 
-// 2. BOTTOM-UP - TABULATION
+
 Result knapsackBottomUp(const vector<Item>& items, int capacity) {
     int n = items.size();
     vector<long long> dp(capacity + 1, 0);
-    vector<vector<bool>> decisions(n, vector<bool>(capacity + 1, false));  // pour la reconstruction
+    vector<vector<bool>> decisions(n, vector<bool>(capacity + 1, false));  
 
     for (int i = 0; i < n; i++) {
-        if (Clock::now() > limite) { stop = true; return {0, {}, 0}; }     // AJOUT
+        if (Clock::now() > limite) { stop = true; return {0, {}, 0}; }     
         int weight = items[i].weight;
         int profit = items[i].profit;
-        // capacite decroissante : evite de prendre un objet deux fois
         for (int c = capacity; c >= weight; c--) {
             long long candidate = profit + dp[c - weight];
             if (candidate > dp[c]) { dp[c] = candidate; decisions[i][c] = true; }
@@ -188,7 +156,6 @@ Result knapsackBottomUp(const vector<Item>& items, int capacity) {
     }
     long long maximumValue = dp[capacity];
 
-    // Reconstruction des objets choisis
     vector<int> selected;
     int remaining = capacity;
     for (int i = n - 1; i >= 0; i--) {
@@ -202,16 +169,13 @@ Result knapsackBottomUp(const vector<Item>& items, int capacity) {
 }
 }
 
-// =====================================================================
-//  MEMBRE 3 : GLOUTON FRACTIONNAIRE  -- code du membre 3
-// =====================================================================
+
 struct ResultatFrac {
-    double valeur = 0;          // valeur totale obtenue
-    vector<int> objets;         // indices des objets pris (0 = premier objet)
-    vector<double> fractions;   // fraction prise de chaque objet (1.0 = entier)
+    double valeur = 0;          
+    vector<int> objets;         
+    vector<double> fractions;   
 };
 
-// strategie : 1 = plus grande valeur, 2 = plus petit poids, 3 = meilleur rapport valeur/poids
 ResultatFrac glouton(const vector<int>& poids, const vector<int>& valeurs,
                      int W, int strategie)
 {
@@ -229,12 +193,12 @@ ResultatFrac glouton(const vector<int>& poids, const vector<int>& valeurs,
     double reste = W;
     for (int k = 0; k < n && reste > 0; k++) {
         int i = ordre[k];
-        if (poids[i] <= reste) {                      // l'objet rentre en entier
+        if (poids[i] <= reste) {                      
             res.valeur += valeurs[i];
             reste -= poids[i];
             res.objets.push_back(i);
             res.fractions.push_back(1.0);
-        } else {                                      // on prend seulement une partie
+        } else {                                      
             double f = reste / poids[i];
             res.valeur += f * valeurs[i];
             res.objets.push_back(i);
@@ -245,17 +209,14 @@ ResultatFrac glouton(const vector<int>& poids, const vector<int>& valeurs,
     return res;
 }
 
-// =====================================================================
-//  PARAMETRES
-// =====================================================================
 struct Params {
-    double timeout = 10;     // secondes par execution (DFS, BFS, DP)
-    int    reps    = 3;      // nombre d'executions dont on fait la moyenne du temps
-    double memMo   = 1500;   // memoire max autorisee pour les tableaux de la DP (en Mo)
-    double etatsM  = 40;     // limite du BFS en millions d'etats stockes
-    int    k       = 3;      // experiences : nombre d'instances par famille
-    double seuil   = 0.5;    // experiences : un algo n'est plus lance sur les tailles suivantes si au moins
-                             // cette part des instances d'une taille font TIMEOUT (0 = jamais bloquer)
+    double timeout = 10;     
+    int    reps    = 3;      
+    double memMo   = 1500;   
+    double etatsM  = 40;     
+    int    k       = 3;      
+    double seuil   = 0.5;    
+                             
 } P;
 
 const vector<string> NOMS = {"DFS_recursif", "DFS_iteratif", "BFS",
@@ -263,12 +224,9 @@ const vector<string> NOMS = {"DFS_recursif", "DFS_iteratif", "BFS",
                              "Glouton_valeur", "Glouton_poids", "Glouton_ratio"};
 const int NB = 8;
 
-// =====================================================================
-//  LECTURE DU DATASET
-// =====================================================================
 struct Fichiers { fs::path inst, items; };
 
-// Cherche dans le dossier (et ses sous-dossiers) tous les couples instances_nXXXX.csv / items_nXXXX.csv
+
 map<int, Fichiers> scanner(const fs::path& dossier) {
     map<int, fs::path> I, T;
     try {
@@ -287,7 +245,7 @@ map<int, Fichiers> scanner(const fs::path& dossier) {
     return R;
 }
 
-// decoupe rapide d'une ligne CSV (sans guillemets)
+
 int champs(const string& s, string_view* f, int maxf) {
     size_t d = 0; int k = 0;
     while (k < maxf) {
@@ -309,8 +267,6 @@ int indice(const string& entete, const string& nom) {
     for (int i = 0; i < m; i++) if (f[i] == nom) return i;
     throw runtime_error("colonne introuvable : " + nom);
 }
-
-// liste des familles (ordre du fichier)
 vector<string> familles(const Fichiers& F) {
     vector<string> R; ifstream a(F.inst); string l; getline(a, l);
     int iF = indice(l, "family");
@@ -323,9 +279,7 @@ vector<string> familles(const Fichiers& F) {
     return R;
 }
 
-// Charge des instances :
-//  - repCible == 0 : les k premieres instances de chaque famille
-//  - repCible > 0  : l'instance (famCible, replicate = repCible)
+
 vector<Instance> charger(const Fichiers& F, int k, const string& famCible = "", int repCible = 0) {
     vector<Instance> L; map<string, int> parFam; string l;
     ifstream a(F.inst); getline(a, l);
@@ -342,7 +296,7 @@ vector<Instance> charger(const Fichiers& F, int k, const string& famCible = "", 
         I.w.assign(I.n, 0); I.p.assign(I.n, 0);
         L.push_back(move(I));
     }
-    unordered_map<string_view, int> pos;               // L ne change plus : les string_view restent valides
+    unordered_map<string_view, int> pos;               
     for (int i = 0; i < (int)L.size(); i++) pos[L[i].id] = i;
     long long attendu = 0; for (auto& I : L) attendu += I.n;
 
@@ -363,16 +317,14 @@ vector<Instance> charger(const Fichiers& F, int k, const string& famCible = "", 
     return L;
 }
 
-// =====================================================================
-//  EXECUTION D'UN ALGORITHME SUR UNE INSTANCE
-// =====================================================================
-struct Un {                       // resultat d'UNE execution
-    string statut = "OK";         // OK, TIMEOUT, MEMOIRE
-    double temps = 0;             // secondes
+
+struct Un {                      
+    string statut = "OK";         
+    double temps = 0;             
     double valeur = 0;
-    vector<int> objets;           // numeros 1..n
-    vector<double> fractions;     // seulement pour le glouton
-    double memKo = -1;            // memoire estimee (Ko), -1 = inconnue
+    vector<int> objets;           
+    vector<double> fractions;     
+    double memKo = -1;            
     string note;
 };
 
@@ -381,17 +333,17 @@ Un lancerUne(int algo, const Instance& I) {
     auto fin = [&](Clock::time_point t0) { r.temps = chrono::duration<double>(Clock::now() - t0).count(); };
     auto delai = chrono::milliseconds((long long)(P.timeout * 1000));
 
-    if (algo == 0 || algo == 1) {                                  // ---- DFS
+    if (algo == 0 || algo == 1) {                                  
         dfs::preparer(I);
         auto t0 = Clock::now(); dfs::limite = t0 + delai;
         if (algo == 0) dfs::dfsRec(0, 0, 0); else dfs::dfsIte();
         fin(t0);
         if (dfs::stopFlag) { r.statut = "TIMEOUT"; return r; }
         r.valeur = dfs::best; r.objets = dfs::bestObj;
-        // estimation : DFS rec = vecteur des objets pris ; DFS ite = pile (borne haute)
+        
         r.memKo = algo == 0 ? (n + 1) * sizeof(int) / 1024.0
                             : dfs::picPile * (sizeof(dfs::Noeud) + n * sizeof(int)) / 1024.0;
-    } else if (algo == 2) {                                        // ---- BFS
+    } else if (algo == 2) {                                        
         bfs::preparer(I);
         if (n > 64) { r.statut = "MEMOIRE"; r.note = "BFS limite a n <= 64 (masque de 64 bits)"; return r; }
         auto t0 = Clock::now(); bfs::limite = t0 + delai; bfs::maxEtats = (size_t)(P.etatsM * 1e6);
@@ -401,9 +353,9 @@ Un lancerUne(int algo, const Instance& I) {
         if (bfs::memFlag)  { r.statut = "MEMOIRE"; r.note = "limite de " + to_string((long long)P.etatsM) + " M etats depassee"; return r; }
         r.valeur = bfs::best; r.objets = bfs::bestObj;
         r.memKo = bfs::pic * sizeof(bfs::Etat) / 1024.0;
-    } else if (algo == 3 || algo == 4) {                           // ---- Programmation dynamique
+    } else if (algo == 3 || algo == 4) {                           
         double octets = algo == 3 ? (n + 1.0) * (W + 1.0) * 8
-                                  : (W + 1.0) * 8 + n * (W + 1.0) / 8;   // estimation, comme le membre 2
+                                  : (W + 1.0) * 8 + n * (W + 1.0) / 8;   
         r.memKo = octets / 1024.0;
         if (octets > P.memMo * 1e6) {
             r.statut = "MEMOIRE";
@@ -418,7 +370,7 @@ Un lancerUne(int algo, const Instance& I) {
         fin(t0);
         if (dp::stop) { r.statut = "TIMEOUT"; r.memKo = -1; return r; }
         r.valeur = res.value; r.objets = res.selected;
-    } else {                                                       // ---- Glouton (strategie 1, 2 ou 3)
+    } else {                                                       
         auto t0 = Clock::now();
         ResultatFrac g = glouton(I.w, I.p, W, algo - 4);
         fin(t0);
@@ -428,8 +380,6 @@ Un lancerUne(int algo, const Instance& I) {
     }
     return r;
 }
-
-// Verifie la solution : capacite respectee et valeur recalculee = valeur annoncee
 string verifier(const Instance& I, const Un& u, bool frac) {
     double pt = 0, vt = 0; vector<char> vu(I.n + 1, 0);
     for (size_t k = 0; k < u.objets.size(); k++) {
@@ -443,7 +393,7 @@ string verifier(const Instance& I, const Un& u, bool frac) {
     return ok ? "OUI" : "NON";
 }
 
-// Execute plusieurs fois et fait la moyenne des temps
+
 Un executer(int algo, const Instance& I, int reps, string& verif) {
     Un u; double somme = 0;
     for (int r = 0; r < reps; r++) {
@@ -455,10 +405,6 @@ Un executer(int algo, const Instance& I, int reps, string& verif) {
     else verif = "";
     return u;
 }
-
-// =====================================================================
-//  ENTREES CLAVIER
-// =====================================================================
 double lireNombre(const string& q, double defaut) {
     cout << q << " [" << defaut << "] : "; string s; getline(cin, s);
     if (s.empty()) return defaut;
@@ -466,9 +412,6 @@ double lireNombre(const string& q, double defaut) {
 }
 string lireTexte(const string& q) { cout << q; string s; getline(cin, s); return s; }
 
-// =====================================================================
-//  MODE 1 : DEMONSTRATION
-// =====================================================================
 void afficher(int algo, const Instance& I, Un& u, const string& verif) {
     cout << left << setw(15) << NOMS[algo] << ": ";
     if (u.statut == "TIMEOUT") { cout << "TIMEOUT (> " << P.timeout << " s)\n"; return; }
@@ -514,10 +457,6 @@ void demonstration(const map<int, Fichiers>& T) {
         afficher(i, I, u, verif);
     }
 }
-
-// =====================================================================
-//  MODE 2 : EXPERIENCES  ->  resultats_detail.csv et resume.csv
-// =====================================================================
 struct Resume { int nb = 0, ok = 0, to = 0, mem = 0, nl = 0; double sT = 0, sM = 0; int nM = 0; };
 
 void ecrireResume(const map<pair<int, int>, Resume>& R) {
@@ -594,9 +533,7 @@ void experiences(const map<int, Fichiers>& T) {
     cout << "\nTermine. Fichiers ecrits dans le dossier courant : resultats_detail.csv et resume.csv\n";
 }
 
-// =====================================================================
-//  PARAMETRES + MENU
-// =====================================================================
+
 void parametres() {
     P.timeout = lireNombre("Timeout par execution (secondes)", P.timeout);
     P.reps    = (int)lireNombre("Nombre d'executions pour la moyenne des temps", P.reps);
