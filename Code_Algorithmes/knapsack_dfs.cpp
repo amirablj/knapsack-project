@@ -1,48 +1,41 @@
-// Knapsack 0/1 - DFS recursif et iteratif
-// Compiler : g++ -O2 -o knapsack_dfs knapsack_dfs.cpp
-// Lancer   : ./knapsack_dfs instances_n0020.csv items_n0020.csv 2 10
-//            (2 = instances par famille, 10 = timeout en secondes)
+
 #include <bits/stdc++.h>
 using namespace std;
 using Clock = chrono::steady_clock;
 
-int n, W, best;                       // n objets, capacite W, meilleure valeur
+int n, W, best;                       
 vector<int> poids, profit, bestObj, cur;
 Clock::time_point limite;
-bool stopFlag;                        // vrai si le temps est depasse
+bool stopFlag;                        
 long long cpt;
 
 void temps() { if (++cpt % 100000 == 0 && Clock::now() > limite) stopFlag = true; }
 
-// DFS RECURSIF : i = objet a decider, p = poids pris, v = valeur prise, cur = objets pris
 void dfsRec(int i, int p, int v) {
     temps(); if (stopFlag) return;
-    if (i == n) { if (v > best) { best = v; bestObj = cur; } return; }   // solution complete
-    if (p + poids[i] <= W) {                                            // 1) prendre l'objet i
+    if (i == n) { if (v > best) { best = v; bestObj = cur; } return; }  
+    if (p + poids[i] <= W) {                                            
         cur.push_back(i + 1);
         dfsRec(i + 1, p + poids[i], v + profit[i]);
-        cur.pop_back();                                                 //    backtracking
+        cur.pop_back();                                                 
     }
-    dfsRec(i + 1, p, v);                                                // 2) ne pas le prendre
+    dfsRec(i + 1, p, v);                                                
 }
 
-// DFS ITERATIF : une pile de noeuds remplace la recursion (Noeud = un etat de l'arbre) 
+
 struct Noeud { int i, p, v; vector<int> obj; };
 void dfsIte() {
-    vector<Noeud> pile = {{0, 0, 0, {}}};// on commence par la racine
+    vector<Noeud> pile = {{0, 0, 0, {}}};
     while (!pile.empty() && !stopFlag) {
         temps();
-        Noeud x = pile.back(); pile.pop_back();// on depile le dernier noeud ajoute
+        Noeud x = pile.back(); pile.pop_back();
         if (x.i == n) { if (x.v > best) { best = x.v; bestObj = x.obj; } continue; }
-        pile.push_back({x.i + 1, x.p, x.v, x.obj});                     // ne pas prendre (traite en 2e)
-        if (x.p + poids[x.i] <= W) {                                    // prendre (traite en 1er)
+        pile.push_back({x.i + 1, x.p, x.v, x.obj});                     
+        if (x.p + poids[x.i] <= W) {                                    
             vector<int> o = x.obj; o.push_back(x.i + 1);
             pile.push_back({x.i + 1, x.p + poids[x.i], x.v + profit[x.i], o});
         }
     }
-}
-
-// ----- Lecture des CSV : les k premieres instances de chaque famille -----
 struct Inst { string id, fam; int cap; vector<int> w, p; };
 
 vector<string> split(string s) {
@@ -54,18 +47,18 @@ vector<string> split(string s) {
 
 vector<Inst> lire(string f1, string f2, int k) {
     vector<Inst> L; map<string, int> pos, parFam; string l;
-    ifstream a(f1); getline(a, l);                    // instance_id,family,n,replicate,capacity
+    ifstream a(f1); getline(a, l);                    
     while (getline(a, l)) {
         auto c = split(l);
         if (c.size() < 5 || parFam[c[1]]++ >= k) continue;
         pos[c[0]] = L.size();
         L.push_back({c[0], c[1], stoi(c[4]), {}, {}});
     }
-    ifstream b(f2); getline(b, l);                    // instance_id,item_index,weight,profit
+    ifstream b(f2); getline(b, l);                    
     while (getline(b, l)) {
         auto c = split(l);
         if (c.size() < 4) continue;
-        if (!L.empty() && c[0] > L.back().id) break;  // apres la derniere instance choisie
+        if (!L.empty() && c[0] > L.back().id) break;  
         if (!pos.count(c[0])) continue;
         Inst& I = L[pos[c[0]]];
         I.w.push_back(stoi(c[2])); I.p.push_back(stoi(c[3]));
@@ -74,14 +67,14 @@ vector<Inst> lire(string f1, string f2, int k) {
 }
 
 int main(int argc, char** argv) {
-    int k = argc > 3 ? stoi(argv[3]) : 1;               // instances par famille
-    double timeout = argc > 4 ? stod(argv[4]) : 10;     // timeout en secondes
+    int k = argc > 3 ? stoi(argv[3]) : 1;               
+    double timeout = argc > 4 ? stod(argv[4]) : 10;     
     vector<Inst> L = lire(argv[1], argv[2], k);
 
     for (Inst& I : L) {
         n = I.w.size(); W = I.cap; poids = I.w; profit = I.p;
         cout << "\n=== " << I.id << " [" << I.fam << "]  n=" << n << "  W=" << W << " ===\n";
-        for (int m = 0; m < 2; m++) {                 // m=0 : recursif, m=1 : iteratif
+        for (int m = 0; m < 2; m++) {                 
             best = 0; bestObj.clear(); cur.clear(); stopFlag = false; cpt = 0;
             auto t0 = Clock::now();
             limite = t0 + chrono::milliseconds((long long)(timeout * 1000));
